@@ -13,11 +13,5 @@ variable "project_name" {
 variable "kubernetes_version" {
   description = "Versão do Kubernetes no EKS"
   type        = string
-  default     = "1.31"
-}
-
-variable "kubernetes_version" {
-  description = "Versão do Kubernetes no EKS"
-  type        = string
   default     = "1.37"
 }
