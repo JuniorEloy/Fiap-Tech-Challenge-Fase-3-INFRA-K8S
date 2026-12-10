@@ -19,26 +19,10 @@ data "aws_subnets" "eks_supported" {
 }
 
 # ------------------------------------------------------------------------------
-# 2. IAM Role do Control Plane do EKS
+# 2. IAM Role pré-existente do AWS Academy (LabRole)
 # ------------------------------------------------------------------------------
-resource "aws_iam_role" "eks_cluster_role" {
-  name = "${var.project_name}-eks-cluster-role"
-
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Action = "sts:AssumeRole"
-      Effect = "Allow"
-      Principal = {
-        Service = "eks.amazonaws.com"
-      }
-    }]
-  })
-}
-
-resource "aws_iam_role_policy_attachment" "eks_cluster_policy" {
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
-  role       = aws_iam_role.eks_cluster_role.name
+data "aws_iam_role" "lab_role" {
+  name = "LabRole"
 }
 
 # ------------------------------------------------------------------------------
@@ -47,7 +31,7 @@ resource "aws_iam_role_policy_attachment" "eks_cluster_policy" {
 resource "aws_eks_cluster" "main" {
   name     = "${var.project_name}-eks"
   version  = var.kubernetes_version
-  role_arn = aws_iam_role.eks_cluster_role.arn
+  role_arn = data.aws_iam_role.lab_role.arn
 
   vpc_config {
     subnet_ids              = data.aws_subnets.eks_supported.ids
@@ -59,74 +43,31 @@ resource "aws_eks_cluster" "main" {
     authentication_mode                         = "API_AND_CONFIG_MAP"
     bootstrap_cluster_creator_admin_permissions = true
   }
-
-  depends_on = [
-    aws_iam_role_policy_attachment.eks_cluster_policy
-  ]
 }
 
 # ------------------------------------------------------------------------------
-# 4. IAM Role dos Worker Nodes (EC2)
-# ------------------------------------------------------------------------------
-resource "aws_iam_role" "eks_nodes_role" {
-  name = "${var.project_name}-eks-nodes-role"
-
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Action = "sts:AssumeRole"
-      Effect = "Allow"
-      Principal = {
-        Service = "ec2.amazonaws.com"
-      }
-    }]
-  })
-}
-
-resource "aws_iam_role_policy_attachment" "eks_worker_node_policy" {
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy"
-  role       = aws_iam_role.eks_nodes_role.name
-}
-
-resource "aws_iam_role_policy_attachment" "eks_cni_policy" {
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy"
-  role       = aws_iam_role.eks_nodes_role.name
-}
-
-resource "aws_iam_role_policy_attachment" "eks_ecr_readonly" {
-  policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
-  role       = aws_iam_role.eks_nodes_role.name
-}
-
-# ------------------------------------------------------------------------------
-# 5. Managed Node Group (Escalável para o Tech Challenge)
+# 4. Managed Node Group (Escalável com instâncias EC2)
 # ------------------------------------------------------------------------------
 resource "aws_eks_node_group" "main" {
   cluster_name    = aws_eks_cluster.main.name
   node_group_name = "${var.project_name}-node-group"
-  node_role_arn   = aws_iam_role.eks_nodes_role.arn
+  node_role_arn   = data.aws_iam_role.lab_role.arn
   subnet_ids      = data.aws_subnets.eks_supported.ids
   instance_types  = ["t2.micro"]
 
   scaling_config {
-    desired_size = 2
-    max_size     = 4
+    desired_size = 1
+    max_size     = 2
     min_size     = 1
   }
 
   update_config {
     max_unavailable = 1
   }
-
-  depends_on = [
-    aws_iam_role_policy_attachment.eks_worker_node_policy,
-    aws_iam_role_policy_attachment.eks_cni_policy,
-    aws_iam_role_policy_attachment.eks_ecr_readonly,
-  ]
 }
 
 # ------------------------------------------------------------------------------
-# 6. Parameter Store (Integração com Repo da Aplicação e Repo do RDS)
+# 5. Parameter Store (Integração com Repo da Aplicação e Repo do RDS)
 # ------------------------------------------------------------------------------
 resource "aws_ssm_parameter" "eks_cluster_name" {
   name        = "/${var.project_name}/eks/cluster_name"
