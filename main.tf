@@ -53,7 +53,7 @@ resource "aws_eks_node_group" "main" {
   node_group_name = "${var.project_name}-node-group"
   node_role_arn   = data.aws_iam_role.lab_role.arn
   subnet_ids      = data.aws_subnets.eks_supported.ids
-  instance_types  = ["t2.micro"]
+  instance_types  = ["t3.small"]
 
   scaling_config {
     desired_size = 1
